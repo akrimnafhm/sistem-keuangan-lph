@@ -10,6 +10,8 @@ use App\Http\Controllers\KonfigurasiBiayaController;
 use App\Http\Controllers\PengaturanBiayaAuditController;
 use App\Http\Controllers\AuditorController;
 use App\Http\Controllers\RekapitulasiBiayaController;
+use App\Http\Controllers\LaporanKonsolidasiController;
+use App\Http\Controllers\SignatoryController;
 
 /*
 |--------------------------------------------------------------------------
@@ -53,6 +55,10 @@ Route::middleware('auth')->group(function () {
         Route::get('pengaturan-biaya-audit', [PengaturanBiayaAuditController::class, 'index'])->name('pengaturan-biaya-audit.index');
         Route::get('pengaturan-biaya-audit/{province}/edit', [PengaturanBiayaAuditController::class, 'edit'])->middleware('password.confirm')->name('pengaturan-biaya-audit.edit');
         Route::put('pengaturan-biaya-audit/{province}', [PengaturanBiayaAuditController::class, 'update'])->middleware('password.confirm')->name('pengaturan-biaya-audit.update');
+
+        // Master Data Penandatangan routes
+        Route::resource('signatory', SignatoryController::class);
+        Route::get('signatory/active/json', [SignatoryController::class, 'getActive'])->name('signatory.active');
     });
 
     // --- Resources accessible to authenticated users ---
@@ -70,10 +76,41 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [RekapitulasiBiayaController::class, 'index'])->name('rekapitulasi.index');
         Route::get('/create', [RekapitulasiBiayaController::class, 'create'])->name('rekapitulasi.create');
         Route::post('/', [RekapitulasiBiayaController::class, 'store'])->name('rekapitulasi.store');
+        
+        // Verifikasi routes (public, tanpa auth)
+        Route::get('/verify/{id}/{hash}', [RekapitulasiBiayaController::class, 'verify'])
+            ->name('rekapitulasi.verify')
+            ->withoutMiddleware('auth');
+        
+        Route::get('/verify-manual', [RekapitulasiBiayaController::class, 'verifyManualForm'])
+            ->name('rekapitulasi.verify-manual-form')
+            ->withoutMiddleware('auth');
+            
+        Route::get('/verify-check', [RekapitulasiBiayaController::class, 'verifyManual'])
+            ->name('rekapitulasi.verify-manual')
+            ->withoutMiddleware('auth');
+        
+        // Test QR code generation
+        Route::get('/test-qr', function() {
+            $qrCodeDataUrl = \App\Helpers\QRCodeGenerator::generateSimple('https://example.com/test', 150);
+            return view('rekapitulasi.test-qr', compact('qrCodeDataUrl'));
+        })->name('rekapitulasi.test-qr');
+        
         Route::get('/{id}/edit', [RekapitulasiBiayaController::class, 'edit'])->name('rekapitulasi.edit');
         Route::put('/{id}', [RekapitulasiBiayaController::class, 'update'])->name('rekapitulasi.update');
         Route::get('/{id}/pdf', [RekapitulasiBiayaController::class, 'downloadPdf'])->name('rekapitulasi.pdf');
         Route::get('/{id}', [RekapitulasiBiayaController::class, 'show'])->name('rekapitulasi.show');
+    });
+
+    // Laporan Konsolidasi routes
+    Route::prefix('laporan-konsolidasi')->group(function () {
+        Route::get('/', [LaporanKonsolidasiController::class, 'index'])->name('laporan-konsolidasi.index');
+        Route::get('/auditor/detail', [LaporanKonsolidasiController::class, 'auditorDetail'])->name('laporan-konsolidasi.auditor-detail');
+        Route::get('/detail', [LaporanKonsolidasiController::class, 'detail'])->name('laporan-konsolidasi.detail');
+        Route::get('/pdf', [LaporanKonsolidasiController::class, 'downloadPdf'])->name('laporan-konsolidasi.pdf');
+        Route::get('/pdf-konsolidasi', [LaporanKonsolidasiController::class, 'downloadPdfKonsolidasi'])->name('laporan-konsolidasi.pdf-konsolidasi');
+        Route::get('/pdf-tahunan', [LaporanKonsolidasiController::class, 'downloadPdfTahunan'])->name('laporan-konsolidasi.pdf-tahunan');
+        Route::get('/pdf-auditor/{auditor}', [LaporanKonsolidasiController::class, 'downloadPdfAuditor'])->name('laporan-konsolidasi.pdf-auditor');
     });
 
 });

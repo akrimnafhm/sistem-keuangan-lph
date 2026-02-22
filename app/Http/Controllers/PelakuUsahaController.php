@@ -88,7 +88,7 @@ class PelakuUsahaController extends Controller
                     ->orWhere('no_sttd', 'like', "%{$search}%");
             })
             ->latest() // Urutkan terbaru
-            ->paginate(10); // Batasi 10 per halaman
+            ->paginate(7);
 
         $pelaku_usahas->appends(['search' => $search]);
 

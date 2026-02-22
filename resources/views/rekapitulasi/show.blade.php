@@ -121,7 +121,7 @@
                     Honorarium Auditor
                 </h3>
 
-                <div class="bg-slate-50 p-4 rounded-lg space-y-3 border border-gray-200">
+                <div class="bg-white p-4 rounded-lg space-y-3 border border-gray-200">
                     <div>
                         <label class="block text-xs font-bold text-gray-400 uppercase">Auditor Bertugas</label>
                         @php($auditorNames = $rekap->details->pluck('auditor.nama')->filter()->implode(', '))
@@ -231,6 +231,7 @@
             </a>
             
             <a href="{{ route('rekapitulasi.pdf', $rekap->id) }}"
+                target="_blank"
                 class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-sm text-white font-semibold transition">
                 Download PDF
             </a>

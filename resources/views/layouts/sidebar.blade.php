@@ -60,6 +60,18 @@
 
             @can('admin')
 
+            {{-- LAPORAN KONSOLIDASI --}}
+            <a href="{{ route('laporan-konsolidasi.index') }}" 
+               class="flex items-center space-x-3 py-3 px-4 rounded-lg text-sm transition-all duration-200 group border-l-4 
+               {{ request()->routeIs('laporan-konsolidasi.*') 
+                  ? 'bg-[#E8E8E8] text-gray-900 border-indigo-500 font-bold' 
+                  : 'border-transparent hover:bg-gray-50 hover:text-gray-900 font-medium' }}">
+                <svg class="w-5 h-5 {{ request()->routeIs('laporan-konsolidasi.*') ? 'text-indigo-600' : 'text-gray-400 group-hover:text-gray-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <span class="truncate">Laporan</span>
+            </a>
+
             {{-- PARAMETER KEUANGAN --}}
             <div x-data="{ open: {{ request()->routeIs('alokasi-biaya.*') || request()->routeIs('pengaturan-biaya-audit.*') ? 'true' : 'false' }} }" class="space-y-1">
                 
@@ -99,15 +111,15 @@
             </div>
 
             {{-- DATA MASTER --}}
-            <div x-data="{ open: {{ request()->routeIs('users.*') || request()->is('auditors*') ? 'true' : 'false' }} }" class="space-y-1">
+            <div x-data="{ open: {{ request()->routeIs('users.*') || request()->is('auditors*') || request()->routeIs('signatory.*') ? 'true' : 'false' }} }" class="space-y-1">
                 
                 <button @click="open = !open" 
                     class="w-full flex items-center justify-between py-3 px-4 rounded-lg text-sm transition-all duration-200 group border-l-4 
-                    {{ request()->routeIs('users.*') || request()->is('auditors*') 
+                    {{ request()->routeIs('users.*') || request()->is('auditors*') || request()->routeIs('signatory.*')
                        ? 'bg-[#E8E8E8] text-gray-900 border-indigo-500 font-bold' 
                        : 'border-transparent hover:bg-gray-50 hover:text-gray-900 font-medium' }}">
                     <div class="flex items-center space-x-3">
-                        <svg class="w-5 h-5 {{ request()->routeIs('users.*') || request()->is('auditors*') ? 'text-indigo-600' : 'text-gray-400 group-hover:text-gray-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-5 h-5 {{ request()->routeIs('users.*') || request()->is('auditors*') || request()->routeIs('signatory.*') ? 'text-indigo-600' : 'text-gray-400 group-hover:text-gray-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path>
                         </svg>
                         <span class="truncate">Data Master</span>
@@ -131,6 +143,13 @@
                           ? 'border-indigo-500 text-indigo-700 bg-indigo-50 font-semibold' 
                           : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-50' }}">
                         Data User
+                    </a>
+                    <a href="{{ route('signatory.index') }}" 
+                       class="block py-2.5 px-4 rounded-md text-xs transition-colors border-l-2
+                       {{ request()->routeIs('signatory.*') 
+                          ? 'border-indigo-500 text-indigo-700 bg-indigo-50 font-semibold' 
+                          : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-50' }}">
+                        Data Penandatangan
                     </a>
                 </div>
             </div>

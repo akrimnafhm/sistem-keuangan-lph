@@ -50,36 +50,37 @@ class DashboardController extends Controller
             ] = $count;
         }
 
-        // Rekapitulasi bulan ini (semua status) untuk menghitung total kontrak yang masuk
-        $allRekapThisMonth = RekapitulasiBiaya::whereYear('created_at', $year)
+        // Pelaku usaha yang masuk bulan ini untuk menghitung total kontrak masuk
+        $pelakuUsahaMasukThisMonth = PelakuUsaha::whereYear('created_at', $year)
             ->whereMonth('created_at', $month)
+            ->with('rekapitulasi')
             ->get();
 
-        // Rekapitulasi Final bulan ini (untuk menghitung yang sudah selesai)
-        $rekapFinalThisMonth = RekapitulasiBiaya::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
-            ->where('status', 'Final')
-            ->get();
+        // Rekapitulasi Final dari pelaku usaha yang masuk bulan ini
+        $rekapFinalThisMonth = $pelakuUsahaMasukThisMonth
+            ->filter(function ($pelaku) {
+                return $pelaku->rekapitulasi && $pelaku->rekapitulasi->status === 'Final';
+            });
         
-        // Rekapitulasi Draft bulan ini
-        $rekapDraftThisMonth = RekapitulasiBiaya::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
-            ->where('status', 'Draft')
-            ->get();
+        // Rekapitulasi Draft dari pelaku usaha yang masuk bulan ini
+        $rekapDraftThisMonth = $pelakuUsahaMasukThisMonth
+            ->filter(function ($pelaku) {
+                return $pelaku->rekapitulasi && $pelaku->rekapitulasi->status === 'Draft';
+            });
         
         // Pelaku Usaha terdaftar di bulan ini (untuk menghitung rekap yang belum selesai)
-        $pelakuUsahaRegisteredThisMonth = PelakuUsaha::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
-            ->count();
+        $pelakuUsahaRegisteredThisMonth = $pelakuUsahaMasukThisMonth->count();
         
         // Pelaku usaha yang sudah punya rekapitulasi (baik draft maupun final)
-        $rekapTouched = RekapitulasiBiaya::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
-            ->distinct('pelaku_usaha_id')
-            ->count('pelaku_usaha_id');
+        // Hitung dari pelaku usaha yang masuk bulan ini yang punya rekap
+        $pelakuUsahaWithRekapThisMonth = $pelakuUsahaMasukThisMonth
+            ->filter(function ($pelaku) {
+                return $pelaku->rekapitulasi !== null;
+            })
+            ->count();
         
         // Rekap yang belum disentuh = pelaku usaha yang belum ada rekap sama sekali
-        $rekapNotTouchedThisMonth = $pelakuUsahaRegisteredThisMonth - $rekapTouched;
+        $rekapNotTouchedThisMonth = $pelakuUsahaRegisteredThisMonth - $pelakuUsahaWithRekapThisMonth;
         
         // Data default untuk semua user
         $totalBiaya = 0;
@@ -94,23 +95,35 @@ class DashboardController extends Controller
         // Jika admin: tambahkan data keuangan
         if (strtolower((string)$user->level) === 'admin' || (int)$user->level === 1) {
             $isAdmin = true;
-            // Total Kontrak dari SEMUA rekapitulasi yang masuk (Draft atau Final)
-            $totalBiaya = $allRekapThisMonth->sum('total_kontrak');
+            // Total Kontrak dari pelaku usaha yang masuk pada bulan terpilih
+            $totalBiaya = $pelakuUsahaMasukThisMonth->sum('biaya');
+            
             // Potongan & Biaya dari rekapitulasi yang sudah Final
-            $totalBpjph = $rekapFinalThisMonth->sum('potongan_bpjph');
-            $totalLph = $rekapFinalThisMonth->sum('biaya_admin_lph');
-            $totalUin = $rekapFinalThisMonth->sum('potongan_uin');
-            $totalOps = $rekapFinalThisMonth->sum('total_biaya_ops');
-            $totalMargin = $rekapFinalThisMonth->sum('sisa_margin');
+            // Akses melalui relationship rekapitulasi pada pelaku usaha
+            $totalBpjph = 0;
+            $totalLph = 0;
+            $totalUin = 0;
+            $totalOps = 0;
+            $totalMargin = 0;
+            
+            foreach ($rekapFinalThisMonth as $pelaku) {
+                if ($pelaku->rekapitulasi) {
+                    $totalBpjph += (float) $pelaku->rekapitulasi->potongan_bpjph;
+                    $totalLph += (float) $pelaku->rekapitulasi->biaya_admin_lph;
+                    $totalUin += (float) $pelaku->rekapitulasi->potongan_uin;
+                    $totalOps += (float) $pelaku->rekapitulasi->total_biaya_ops;
+                    $totalMargin += (float) $pelaku->rekapitulasi->sisa_margin;
+                }
+            }
 
             // Data keuangan 12 bulan terakhir (dari periode yang dipilih)
             $selectedDateKeuangan = Carbon::create($year, $month, 1);
             
             for ($i = 11; $i >= 0; $i--) {
                 $date = $selectedDateKeuangan->copy()->subMonths($i);
-                $total = RekapitulasiBiaya::whereYear('created_at', $date->year)
+                $total = PelakuUsaha::whereYear('created_at', $date->year)
                     ->whereMonth('created_at', $date->month)
-                    ->sum('total_kontrak');
+                    ->sum('biaya');
                 $keuangan12Months[$date->format('M')] = (int) $total;
             }
         }

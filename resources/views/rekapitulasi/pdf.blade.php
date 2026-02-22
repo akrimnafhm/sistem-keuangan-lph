@@ -285,22 +285,22 @@
                 <tbody>
                     <tr>
                         <td style="text-align: center;">1</td>
-                        <td>UHPD (x{{ $totalMandays }} Mandays)</td>
+                        <td>UHPD</td>
                         <td>Rp {{ number_format($rekap->details->sum('total_uhpd'), 0, ',', '.') }}</td>
                     </tr>
                     <tr>
                         <td style="text-align: center;">2</td>
-                        <td>Transportasi (x{{ $jumlahAuditor }} Auditor)</td>
+                        <td>Transportasi</td>
                         <td>Rp {{ number_format($rekap->details->sum('biaya_transport'), 0, ',', '.') }}</td>
                     </tr>
                     <tr>
                         <td style="text-align: center;">3</td>
-                        <td>Hotel (x{{ $jumlahMalam }} Malam)</td>
+                        <td>Hotel</td>
                         <td>Rp {{ number_format($rekap->details->sum('biaya_hotel'), 0, ',', '.') }}</td>
                     </tr>
                     <tr>
                         <td style="text-align: center;">4</td>
-                        <td>Tiket Pesawat (x{{ $jumlahAuditor }} Auditor)</td>
+                        <td>Tiket Pesawat</td>
                         <td>Rp {{ number_format($rekap->details->sum('biaya_pesawat'), 0, ',', '.') }}</td>
                     </tr>
                 </tbody>
@@ -440,18 +440,36 @@
 
     {{-- CATATAN --}}
     <div class="catatan">
-        Demikian rekapitulasi ini dibuat dengan sebenarnya.
+        Demikian rekapitulasi ini dibuat dengan sebenarnya dan telah diverifikasi secara digital.
     </div>
 
     {{-- SIGNATURE --}}
-    <div class="signature">
-        <div class="signature-box" style="margin-left: auto;">
-            <p style="margin-bottom: 0;">Yogyakarta, {{ \Carbon\Carbon::parse($rekap->updated_at)->locale('id')->translatedFormat('d F Y') }}</p>
-            <p>Menyetujui,</p>
-            <p style="margin-top: 60px;">( .................... )</p>
-            <p>Kepala LPH</p>
-        </div>
-    </div>
+    <table style="width: 100%; border: 1px solid #333; margin-top: 20px;">
+        <tr>
+            <td style="width: 120px; text-align: center; vertical-align: top; padding: 10px; border-right: 1px solid #333;">
+                @if(isset($qrCodeDataUrl) && $qrCodeDataUrl)
+                    <img src="{{ $qrCodeDataUrl }}" alt="QR Code" style="width: 100px; height: 100px;">
+                @else
+                    <div style="width: 100px; height: 100px; border: 2px dashed #ccc; display: flex; align-items: center; justify-content: center; font-size: 8px; background: #f9f9f9;">
+                        QR Code
+                    </div>
+                @endif
+            </td>
+            <td style="padding: 10px; vertical-align: top;">
+                <p style="margin: 0 0 3px 0; font-size: 9px;"><strong>Ditandatangani secara elektronik oleh:</strong></p>
+                <p style="margin: 2px 0; font-weight: bold; font-size: 9px;">{{ $rekap->signatory->position ?? 'Kepala LPH' }}</p>
+                <p style="margin: 0 0 5px 0; font-size: 9px;">{{ $rekap->signatory->name ?? 'LPH' }}</p>
+                @if($rekap->finalized_at)
+                    <p style="margin: 0 0 2px 0; font-size: 8px; color: #666;">
+                        {{ \Carbon\Carbon::parse($rekap->finalized_at)->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') }} WIB
+                    </p>
+                @endif
+                <p style="margin: 0; font-size: 7px; color: #999;">
+                    {{ $qrModeLabel ?? 'Scan QR untuk verifikasi' }}
+                </p>
+            </td>
+        </tr>
+    </table>
 
 </body>
 </html>

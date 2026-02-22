@@ -15,7 +15,7 @@
                         @csrf
 
                         <div class="mb-4">
-                            <label for="username" class="block text-sm font-medium text-gray-500 dark:text-gray-700">Username (NIP/NIM)</label>
+                            <label for="username" class="block text-sm font-medium text-gray-500 dark:text-gray-700">Username</label>
                             <input type="text" name="username" id="username" value="{{ old('username') }}"
                                 class="mt-1 block w-full px-3 py-2 border rounded-md shadow-sm dark:border-gray-300 bg-white text-gray-500 dark:text-gray-700 focus:ring-gray-400"
                                 required autofocus>

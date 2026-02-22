@@ -11,6 +11,7 @@ class RekapitulasiBiaya extends Model
 
     protected $fillable = [
         'pelaku_usaha_id',
+        'signatory_id',
         'no_rekap',
         'status',
         'wilayah',
@@ -22,11 +23,22 @@ class RekapitulasiBiaya extends Model
         'pajak',
         'total_biaya_ops',
         'sisa_margin',
+        'signature_hash',
+        'signature_date',
+        'signed_by',
+        'finalized_at',
+        'verified_name',
+        'verified_position',
     ];
 
     public function pelakuUsaha()
     {
         return $this->belongsTo(PelakuUsaha::class);
+    }
+
+    public function signatory()
+    {
+        return $this->belongsTo(Signatory::class);
     }
 
     public function auditors()

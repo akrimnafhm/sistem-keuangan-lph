@@ -11,6 +11,7 @@ use App\Models\Auditor;
 use App\Models\RekapitulasiBiaya;
 use App\Models\RekapitulasiAuditor;
 use App\Models\KonfigurasiBiaya;
+use App\Helpers\QRCodeGenerator;
 
 class RekapitulasiBiayaController extends Controller
 {
@@ -158,6 +159,7 @@ class RekapitulasiBiayaController extends Controller
                 'potongan_uin' => $uin,
                 'biaya_admin_lph' => $lph,
                 'pajak' => $pajak,
+                'signatory_id' => $request->signatory_id,
             ]);
 
             // =========================
@@ -222,6 +224,7 @@ class RekapitulasiBiayaController extends Controller
                 'total_biaya_ops' => $totalOps,
                 'sisa_margin' => $setelahUnitCost,
                 'pendapatan_lph' => $pendapatanLph,
+                'finalized_at' => $status === 'Final' ? ($rekap->finalized_at ?? now()) : null,
             ]);
 
             DB::commit();
@@ -332,6 +335,8 @@ class RekapitulasiBiayaController extends Controller
                 'biaya_admin_lph' => $lph,
                 'pajak' => $pajak,
                 'status' => $status,
+                'signatory_id' => $request->signatory_id,
+                'finalized_at' => $status === 'Final' ? ($rekap->finalized_at ?? now()) : null,
             ]);
 
             // =========================
@@ -463,7 +468,8 @@ class RekapitulasiBiayaController extends Controller
     {
         $rekap = RekapitulasiBiaya::with([
             'pelakuUsaha.city.province',
-            'details.auditor'
+            'details.auditor',
+            'signatory'
         ])->findOrFail($id);
 
         // Validasi: hanya bisa download jika status Final
@@ -471,13 +477,100 @@ class RekapitulasiBiayaController extends Controller
             return back()->withErrors('Laporan hanya bisa diunduh setelah status menjadi Final');
         }
 
+        // Generate signature hash jika belum ada
+        if (!$rekap->signature_hash) {
+            $dataToSign = $rekap->no_rekap . '|' . $rekap->id . '|' . $rekap->total_kontrak . '|' . $rekap->created_at;
+            $rekap->signature_hash = hash('sha256', $dataToSign);
+            $rekap->signature_date = $rekap->finalized_at ?? now();
+            $rekap->save();
+        }
+
+        // Generate QR Code berisi link verifikasi + hash
+        $verificationUrl = route('rekapitulasi.verify', ['id' => $rekap->id, 'hash' => $rekap->signature_hash]);
+        
+        // Get QR mode from config (url or data)
+        $qrMode = env('QR_CODE_MODE', 'url');
+        
+        // Generate QR Code as base64 data URL (embedded, no external fetch needed)
+        $qrCodeDataUrl = QRCodeGenerator::generateSimple($verificationUrl, 150, $qrMode);
+        
+        // Store QR mode info for PDF template
+        $qrModeLabel = $qrMode === 'data' ? 'Verifikasi Manual' : 'Scan untuk Verifikasi Online';
+
         // Ambil Unit Cost % berdasarkan skala usaha untuk PDF
         $skala = $rekap->pelakuUsaha->skala_usaha;
         $getFee = fn($komponen) => KonfigurasiBiaya::where('komponen', $komponen)->value($skala) ?? 0;
         $unit_cost_persen = $getFee('Unit Cost');
 
-        $pdf = Pdf::loadView('rekapitulasi.pdf', compact('rekap', 'unit_cost_persen'));
+        $pdf = Pdf::loadView('rekapitulasi.pdf', compact('rekap', 'unit_cost_persen', 'qrCodeDataUrl', 'qrModeLabel'));
+        $pdf->setOption('isHtml5ParserEnabled', true);
+        $pdf->setOption('isRemoteEnabled', true);
         
-        return $pdf->download('Laporan-Rekap-' . $rekap->no_rekap . '.pdf');
+        $filename = 'Laporan-Rekap-' . $rekap->no_rekap . '.pdf';
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+        ]);
+    }
+
+    /**
+     * ===============================
+     * VERIFY DOCUMENT
+     * ===============================
+     */
+    public function verify($id, $hash)
+    {
+        $rekap = RekapitulasiBiaya::with([
+            'pelakuUsaha.city.province',
+            'details.auditor',
+            'signatory'
+        ])->findOrFail($id);
+
+        // Verifikasi hash
+        $isValid = $rekap->signature_hash === $hash;
+
+        // Generate hash untuk validasi tambahan
+        $dataToSign = $rekap->no_rekap . '|' . $rekap->id . '|' . $rekap->total_kontrak . '|' . $rekap->created_at;
+        $expectedHash = hash('sha256', $dataToSign);
+        $isIntegrityValid = $rekap->signature_hash === $expectedHash;
+
+        return view('rekapitulasi.verify', compact('rekap', 'isValid', 'isIntegrityValid'));
+    }
+    
+    /**
+     * Show manual verification form
+     */
+    public function verifyManualForm()
+    {
+        return view('rekapitulasi.verify-manual');
+    }
+    
+    /**
+     * Verify document manually (for offline QR mode)
+     */
+    public function verifyManual(Request $request)
+    {
+        $id = $request->input('id');
+        $partialHash = $request->input('hash');
+        
+        try {
+            $rekap = RekapitulasiBiaya::with([
+                'pelakuUsaha.city.province',
+                'details.auditor'
+            ])->findOrFail($id);
+            
+            // Check if partial hash matches the beginning of stored hash
+            $isValid = strpos($rekap->signature_hash, $partialHash) === 0;
+            
+            // Generate hash untuk validasi tambahan
+            $dataToSign = $rekap->no_rekap . '|' . $rekap->id . '|' . $rekap->total_kontrak . '|' . $rekap->created_at;
+            $expectedHash = hash('sha256', $dataToSign);
+            $isIntegrityValid = $rekap->signature_hash === $expectedHash;
+            
+            return view('rekapitulasi.verify', compact('rekap', 'isValid', 'isIntegrityValid'));
+            
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => 'Dokumen tidak ditemukan atau ID tidak valid'])->withInput();
+        }
     }
 }
