@@ -10,6 +10,7 @@ use App\Models\PelakuUsaha;
 use App\Models\RekapitulasiAuditor;
 use App\Models\Auditor;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 
 class LaporanKonsolidasiController extends Controller
 {
@@ -111,38 +112,30 @@ class LaporanKonsolidasiController extends Controller
         $periodText = $this->formatPeriodText($startDate, $endDate);
 
         // Ambil semua PelakuUsaha yang masuk di periode
-        $pelakuUsahaMasuk = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])->get();
+        $pelakuUsahaMasuk = PelakuUsaha::query()
+            ->where(function ($query) use ($startDate, $endDate) {
+                $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+            })
+            ->get();
 
-        // Ambil PelakuUsaha yang masuk di periode dan sudah punya rekapitulasi
-        $pelakuUsahaDenganRekap = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
-            ->whereHas('rekapitulasi')
-            ->with('rekapitulasi')
+        // Ambil rekapitulasi Final terbaru per pelaku usaha dalam periode
+        $rekapitulasiFinal = $this->latestFinalRekapitulasiQuery()
+            ->whereHas('pelakuUsaha', function ($query) use ($startDate, $endDate) {
+                $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+            })
             ->get();
 
         // Hitung total dari PelakuUsaha yang sudah di-rekap
         $totals = [
-            'bpjph' => 0,
-            'uin' => 0,
-            'lph_admin' => 0,
-            'auditor' => 0,
-            'pajak' => 0,
+            'bpjph' => $rekapitulasiFinal->sum('potongan_bpjph'),
+            'uin' => $rekapitulasiFinal->sum('potongan_uin'),
+            'lph_admin' => $rekapitulasiFinal->sum('biaya_admin_lph'),
+            'auditor' => $rekapitulasiFinal->sum('unit_cost_auditor'),
+            'pajak' => $rekapitulasiFinal->sum('pajak'),
             'total_kontrak' => $pelakuUsahaMasuk->sum('biaya'),  // Dari semua PelakuUsaha
-            'total_biaya_ops' => 0,
-            'sisa_margin' => 0,
+            'total_biaya_ops' => $rekapitulasiFinal->sum('total_biaya_ops'),
+            'sisa_margin' => $rekapitulasiFinal->sum('sisa_margin'),
         ];
-
-        // Sum dari rekapitulasi yang exist pada PelakuUsaha tersebut
-        foreach ($pelakuUsahaDenganRekap as $pelaku) {
-            if ($pelaku->rekapitulasi) {
-                $totals['bpjph'] += (float) $pelaku->rekapitulasi->potongan_bpjph;
-                $totals['uin'] += (float) $pelaku->rekapitulasi->potongan_uin;
-                $totals['lph_admin'] += (float) $pelaku->rekapitulasi->biaya_admin_lph;
-                $totals['auditor'] += (float) $pelaku->rekapitulasi->unit_cost_auditor;
-                $totals['pajak'] += (float) $pelaku->rekapitulasi->pajak;
-                $totals['total_biaya_ops'] += (float) $pelaku->rekapitulasi->total_biaya_ops;
-                $totals['sisa_margin'] += (float) $pelaku->rekapitulasi->sisa_margin;
-            }
-        }
 
         // Hitung jumlah pelaku usaha yang masuk pada periode
         $jumlah_pelaku_usaha = $pelakuUsahaMasuk->count();
@@ -238,7 +231,7 @@ class LaporanKonsolidasiController extends Controller
         ];
 
         // Extract rekapitulasi collection for view
-        $rekapitulasi = $pelakuUsahaDenganRekap->pluck('rekapitulasi')->filter();
+        $rekapitulasi = $rekapitulasiFinal;
 
         return view('laporan-konsolidasi.index', compact(
             'startDateValue',
@@ -289,12 +282,20 @@ class LaporanKonsolidasiController extends Controller
 
         $namaInstitusiLabel = $namaInstitusi[$institusi] ?? 'Institusi';
 
-        $pelakuUsahaMasuk = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])->get();
+        $pelakuUsahaMasuk = PelakuUsaha::query()
+            ->where(function ($query) use ($startDate, $endDate) {
+                $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+            })
+            ->get();
+
         $pelakuUsahaDetail = collect();
 
         // Handle "all" untuk menampilkan semua
         if ($institusi === 'all') {
-            $pelakuUsahaDetail = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
+            $pelakuUsahaDetail = PelakuUsaha::query()
+                ->where(function ($query) use ($startDate, $endDate) {
+                    $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+                })
                 ->with(['city.province'])
                 ->orderBy('biaya', 'desc')
                 ->get();
@@ -312,19 +313,18 @@ class LaporanKonsolidasiController extends Controller
                 return back()->with('error', 'Institusi tidak valid');
             }
 
-            // Ambil PelakuUsaha yang masuk di periode dan punya rekapitulasi
-            $pelakuUsahaDenganRekap = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
-                ->whereHas('rekapitulasi')
-                ->with(['rekapitulasi', 'city.province'])
+            // Ambil rekapitulasi Final terbaru per pelaku usaha pada periode
+            $rekapitulasi = $this->latestFinalRekapitulasiQuery()
+                ->whereHas('pelakuUsaha', function ($query) use ($startDate, $endDate) {
+                    $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+                })
+                ->with(['pelakuUsaha.city.province'])
                 ->get();
 
             // Filter koleksi untuk hanya yang ada nilai institusi > 0
-            $rekapitulasi = collect();
-            foreach ($pelakuUsahaDenganRekap as $pelaku) {
-                if ($pelaku->rekapitulasi && (float) $pelaku->rekapitulasi->{$kolom} > 0) {
-                    $rekapitulasi->push($pelaku->rekapitulasi);
-                }
-            }
+            $rekapitulasi = $rekapitulasi->filter(function ($item) use ($kolom) {
+                return (float) $item->{$kolom} > 0;
+            });
 
             // Sort by institusi column descending
             $rekapitulasi = $rekapitulasi->sortByDesc($kolom)->values();
@@ -382,7 +382,10 @@ class LaporanKonsolidasiController extends Controller
 
         if ($institusi === 'all') {
             // Untuk laporan Total Kontrak: tampilkan semua pelaku usaha yang masuk
-            $pelakuUsahaMasuk = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
+            $pelakuUsahaMasuk = PelakuUsaha::query()
+                ->where(function ($query) use ($startDate, $endDate) {
+                    $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+                })
                 ->with(['city.province', 'rekapitulasi'])
                 ->orderBy('biaya', 'desc')
                 ->get();
@@ -410,19 +413,18 @@ class LaporanKonsolidasiController extends Controller
                 return back()->with('error', 'Institusi tidak valid');
             }
 
-            // Ambil PelakuUsaha yang masuk di periode dan punya rekapitulasi
-            $pelakuUsahaDenganRekap = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
-                ->whereHas('rekapitulasi')
-                ->with(['rekapitulasi', 'city.province'])
+            // Ambil rekapitulasi Final terbaru per pelaku usaha pada periode
+            $rekapitulasi = $this->latestFinalRekapitulasiQuery()
+                ->whereHas('pelakuUsaha', function ($query) use ($startDate, $endDate) {
+                    $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+                })
+                ->with(['pelakuUsaha.city.province'])
                 ->get();
 
             // Filter koleksi untuk hanya yang ada nilai institusi > 0
-            $rekapitulasi = collect();
-            foreach ($pelakuUsahaDenganRekap as $pelaku) {
-                if ($pelaku->rekapitulasi && (float) $pelaku->rekapitulasi->{$kolom} > 0) {
-                    $rekapitulasi->push($pelaku->rekapitulasi);
-                }
-            }
+            $rekapitulasi = $rekapitulasi->filter(function ($item) use ($kolom) {
+                return (float) $item->{$kolom} > 0;
+            });
 
             // Sort by institusi column descending
             $rekapitulasi = $rekapitulasi->sortByDesc($kolom)->values();
@@ -465,14 +467,19 @@ class LaporanKonsolidasiController extends Controller
         $periodText = $this->formatPeriodText($startDate, $endDate);
 
         // Ambil semua pelaku usaha yang masuk pada periode dengan relasinya
-        $pelakuUsahaMasuk = PelakuUsaha::whereBetween('created_at', [$startDate, $endDate])
+        $pelakuUsahaMasuk = PelakuUsaha::query()
+            ->where(function ($query) use ($startDate, $endDate) {
+                $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+            })
             ->with(['rekapitulasi', 'city.province'])
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Ambil semua data rekapitulasi Final untuk periode (untuk hitung total)
-        $rekapitulasi = RekapitulasiBiaya::where('status', 'Final')
-            ->whereBetween('created_at', [$startDate, $endDate])
+        $rekapitulasi = $this->latestFinalRekapitulasiQuery()
+            ->whereHas('pelakuUsaha', function ($query) use ($startDate, $endDate) {
+                $this->applyPelakuUsahaDateRangeFilter($query, $startDate, $endDate);
+            })
             ->get();
 
         // Hitung total per institusi (dari rekapitulasi Final saja)
@@ -542,13 +549,15 @@ class LaporanKonsolidasiController extends Controller
         $grandTotal = 0;
 
         for ($m = 1; $m <= 12; $m++) {
-            $rekap = RekapitulasiBiaya::where('status', 'Final')
-                ->whereYear('created_at', $year)
-                ->whereMonth('created_at', $m)
+            $rekap = $this->latestFinalRekapitulasiQuery()
+                ->whereHas('pelakuUsaha', function ($query) use ($year, $m) {
+                    $this->applyPelakuUsahaYearMonthFilter($query, (int) $year, $m);
+                })
                 ->get();
-
-            $pelakuUsaha = PelakuUsaha::whereYear('created_at', $year)
-                ->whereMonth('created_at', $m)
+            $pelakuUsaha = PelakuUsaha::query()
+                ->where(function ($query) use ($year, $m) {
+                    $this->applyPelakuUsahaYearMonthFilter($query, (int) $year, $m);
+                })
                 ->get();
 
             $total = $rekap->sum($kolom);
@@ -600,13 +609,15 @@ class LaporanKonsolidasiController extends Controller
         $dataPerBulan = [];
 
         for ($m = 1; $m <= 12; $m++) {
-            $rekap = RekapitulasiBiaya::where('status', 'Final')
-                ->whereYear('created_at', $year)
-                ->whereMonth('created_at', $m)
+            $rekap = $this->latestFinalRekapitulasiQuery()
+                ->whereHas('pelakuUsaha', function ($query) use ($year, $m) {
+                    $this->applyPelakuUsahaYearMonthFilter($query, (int) $year, $m);
+                })
                 ->get();
-
-            $pelakuUsaha = PelakuUsaha::whereYear('created_at', $year)
-                ->whereMonth('created_at', $m)
+            $pelakuUsaha = PelakuUsaha::query()
+                ->where(function ($query) use ($year, $m) {
+                    $this->applyPelakuUsahaYearMonthFilter($query, (int) $year, $m);
+                })
                 ->get();
 
             $dataPerBulan[] = [
@@ -631,8 +642,15 @@ class LaporanKonsolidasiController extends Controller
             'total_kontrak' => collect($dataPerBulan)->sum('total_kontrak'),
         ];
 
-        $totalPelakuUsaha = PelakuUsaha::whereYear('created_at', $year)->count();
-        $pelakuUsahaBelumRekap = PelakuUsaha::whereYear('created_at', $year)
+        $totalPelakuUsaha = PelakuUsaha::query()
+            ->where(function ($query) use ($year) {
+                $this->applyPelakuUsahaYearFilter($query, (int) $year);
+            })
+            ->count();
+        $pelakuUsahaBelumRekap = PelakuUsaha::query()
+            ->where(function ($query) use ($year) {
+                $this->applyPelakuUsahaYearFilter($query, (int) $year);
+            })
             ->whereDoesntHave('rekapitulasi', function ($query) use ($year) {
                 $query->where('status', 'Final')
                     ->whereYear('created_at', $year);
@@ -685,6 +703,49 @@ class LaporanKonsolidasiController extends Controller
             $startDate->toDateString(),
             $endDate->toDateString(),
         ];
+    }
+
+    private function latestFinalRekapitulasiQuery()
+    {
+        $table = (new RekapitulasiBiaya())->getTable();
+
+        return RekapitulasiBiaya::query()
+            ->where('status', 'Final')
+            ->whereIn('id', function ($query) use ($table) {
+                $query->from($table)
+                    ->selectRaw('MAX(id)')
+                    ->where('status', 'Final')
+                    ->groupBy('pelaku_usaha_id');
+            });
+    }
+
+    private function applyPelakuUsahaDateRangeFilter(Builder $query, Carbon $startDate, Carbon $endDate): void
+    {
+        $query->whereBetween('tanggal_masuk', [$startDate->toDateString(), $endDate->toDateString()])
+            ->orWhere(function ($subQuery) use ($startDate, $endDate) {
+                $subQuery->whereNull('tanggal_masuk')
+                    ->whereBetween('created_at', [$startDate, $endDate]);
+            });
+    }
+
+    private function applyPelakuUsahaYearMonthFilter(Builder $query, int $year, int $month): void
+    {
+        $query->whereYear('tanggal_masuk', $year)
+            ->whereMonth('tanggal_masuk', $month)
+            ->orWhere(function ($subQuery) use ($year, $month) {
+                $subQuery->whereNull('tanggal_masuk')
+                    ->whereYear('created_at', $year)
+                    ->whereMonth('created_at', $month);
+            });
+    }
+
+    private function applyPelakuUsahaYearFilter(Builder $query, int $year): void
+    {
+        $query->whereYear('tanggal_masuk', $year)
+            ->orWhere(function ($subQuery) use ($year) {
+                $subQuery->whereNull('tanggal_masuk')
+                    ->whereYear('created_at', $year);
+            });
     }
 
     private function formatPeriodText(Carbon $startDate, Carbon $endDate): string

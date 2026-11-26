@@ -32,6 +32,14 @@
                     </div>
 
                     <div>
+                        <label for="tanggal_masuk" class="block text-sm font-medium text-gray-500 dark:text-gray-700">Tanggal Masuk</label>
+                        <input type="date" name="tanggal_masuk" id="tanggal_masuk"
+                            value="{{ old('tanggal_masuk', optional($pelakuUsaha->tanggal_masuk)->toDateString() ?? optional($pelakuUsaha->created_at)->toDateString()) }}"
+                            class="mt-1 block w-full px-3 py-2 border rounded-md shadow-sm dark:border-gray-300 bg-white text-gray-500 dark:text-gray-700 focus:ring-gray-400" required>
+                        <x-input-error :messages="$errors->get('tanggal_masuk')" class="mt-2" />
+                    </div>
+
+                    <div>
                         <label for="alamat_lengkap" class="block text-sm font-medium text-gray-500 dark:text-gray-700">Alamat Lengkap</label>
                         <textarea name="alamat_lengkap" id="alamat_lengkap" rows="2" 
                             class="mt-1 block w-full px-3 py-2 border rounded-md shadow-sm dark:border-gray-300 bg-white text-gray-500 dark:text-gray-700 focus:ring-gray-400">{{ old('alamat_lengkap', $pelakuUsaha->alamat_lengkap) }}</textarea>

@@ -6,6 +6,7 @@ use App\Models\PelakuUsaha;
 use App\Models\RekapitulasiBiaya;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 
 class DashboardController extends Controller
 {
@@ -27,12 +28,16 @@ class DashboardController extends Controller
         }
 
         // Data untuk semua user: Pelaku Usaha per bulan
-        $pelakuUsahaThisMonth = PelakuUsaha::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
+        $pelakuUsahaThisMonth = PelakuUsaha::query()
+            ->where(function ($query) use ($year, $month) {
+                $this->applyPelakuUsahaYearMonthFilter($query, $year, $month);
+            })
             ->count();
 
-        $pelakuUsahaBySkala = PelakuUsaha::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
+        $pelakuUsahaBySkala = PelakuUsaha::query()
+            ->where(function ($query) use ($year, $month) {
+                $this->applyPelakuUsahaYearMonthFilter($query, $year, $month);
+            })
             ->selectRaw('skala_usaha, COUNT(*) as total')
             ->groupBy('skala_usaha')
             ->get();
@@ -42,8 +47,10 @@ class DashboardController extends Controller
         $pelakuUsaha12Months = [];
         for ($i = 11; $i >= 0; $i--) {
             $date = $selectedDate->copy()->subMonths($i);
-            $count = PelakuUsaha::whereYear('created_at', $date->year)
-                ->whereMonth('created_at', $date->month)
+            $count = PelakuUsaha::query()
+                ->where(function ($query) use ($date) {
+                    $this->applyPelakuUsahaYearMonthFilter($query, (int) $date->year, (int) $date->month);
+                })
                 ->count();
             $pelakuUsaha12Months[
                 $date->format('M')
@@ -51,8 +58,10 @@ class DashboardController extends Controller
         }
 
         // Pelaku usaha yang masuk bulan ini untuk menghitung total kontrak masuk
-        $pelakuUsahaMasukThisMonth = PelakuUsaha::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
+        $pelakuUsahaMasukThisMonth = PelakuUsaha::query()
+            ->where(function ($query) use ($year, $month) {
+                $this->applyPelakuUsahaYearMonthFilter($query, $year, $month);
+            })
             ->with('rekapitulasi')
             ->get();
 
@@ -121,8 +130,10 @@ class DashboardController extends Controller
             
             for ($i = 11; $i >= 0; $i--) {
                 $date = $selectedDateKeuangan->copy()->subMonths($i);
-                $total = PelakuUsaha::whereYear('created_at', $date->year)
-                    ->whereMonth('created_at', $date->month)
+                $total = PelakuUsaha::query()
+                    ->where(function ($query) use ($date) {
+                        $this->applyPelakuUsahaYearMonthFilter($query, (int) $date->year, (int) $date->month);
+                    })
                     ->sum('biaya');
                 $keuangan12Months[$date->format('M')] = (int) $total;
             }
@@ -147,5 +158,16 @@ class DashboardController extends Controller
             'totalMargin',
             'keuangan12Months'
         ));
+    }
+
+    private function applyPelakuUsahaYearMonthFilter(Builder $query, int $year, int $month): void
+    {
+        $query->whereYear('tanggal_masuk', $year)
+            ->whereMonth('tanggal_masuk', $month)
+            ->orWhere(function ($subQuery) use ($year, $month) {
+                $subQuery->whereNull('tanggal_masuk')
+                    ->whereYear('created_at', $year)
+                    ->whereMonth('created_at', $month);
+            });
     }
 }

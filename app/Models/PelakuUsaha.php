@@ -42,6 +42,11 @@ class PelakuUsaha extends Model
         'biaya',
         'jumlah_audit',
         'mandays',
+        'tanggal_masuk',
+    ];
+
+    protected $casts = [
+        'tanggal_masuk' => 'date',
     ];
 
     public function wilayah(): BelongsTo

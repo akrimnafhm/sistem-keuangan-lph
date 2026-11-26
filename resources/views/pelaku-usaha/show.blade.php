@@ -37,6 +37,12 @@
                                     {{ $pelakuUsaha->city->name ?? '-' }}, {{ $pelakuUsaha->city->province->name ?? '-' }}
                                 </p>
                             </div>
+                            <div>
+                                <p class="text-xs text-gray-500 uppercase font-semibold">Tanggal Masuk</p>
+                                <p class="text-sm text-gray-700 dark:text-gray-900 mt-1">
+                                    {{ optional($pelakuUsaha->tanggal_masuk)->format('d-m-Y') ?? optional($pelakuUsaha->created_at)->format('d-m-Y') ?? '-' }}
+                                </p>
+                            </div>
                         </div>
                     </div>
 

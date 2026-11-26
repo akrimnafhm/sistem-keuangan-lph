@@ -122,6 +122,7 @@ class PelakuUsahaController extends Controller
         $request->validate([
             'no_sttd' => 'required|string|unique:pelaku_usahas',
             'nama_usaha' => 'required|string|max:255',
+            'tanggal_masuk' => 'required|date',
             'alamat_lengkap' => 'required|string',
             'city_id' => ['required', Rule::exists(config('laravolt.indonesia.table_prefix') . 'cities', 'code')], // Validasi yang lebih aman
             'skala_usaha' => 'required|string',
@@ -192,6 +193,7 @@ class PelakuUsahaController extends Controller
         $request->validate([
             'no_sttd' => ['required', 'string', Rule::unique('pelaku_usahas')->ignore($pelakuUsaha->id)],
             'nama_usaha' => ['required', 'string', 'max:255'],
+            'tanggal_masuk' => ['required', 'date'],
             'alamat_lengkap' => 'required|string',
             'city_id' => ['required', Rule::exists(config('laravolt.indonesia.table_prefix') . 'cities', 'code')],
             'skala_usaha' => 'required|string',
